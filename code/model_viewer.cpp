@@ -4,6 +4,8 @@
 #include <d3d11.h>
 #include <dxgi.h>
 #include <d3dcompiler.h>
+#include <DirectXMath.h>
+using namespace DirectX; // all the math types are prefixed with this and annoying to type
 #pragma warning(pop)
 
 #pragma comment(lib, "user32.lib")
@@ -14,6 +16,12 @@
 bool running = true;
 
 #define AssertOK(hr) do { if (FAILED(hr)) { __debugbreak(); } } while (0)
+
+struct Vertex_PosColor
+{
+	XMFLOAT3 pos;
+	XMFLOAT3 col;
+};
 
 LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LPARAM lparam)
 {
@@ -43,6 +51,13 @@ LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LP
 		}
 	}	
 }
+
+Vertex_PosColor triangle_vertices[] = 
+	{
+		{{-0.5f, -0.5f, 0.0f}, {1.0f, 0.0f, 0.0f}},
+		{{0.0f, 0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}},
+		{{0.5f, -0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}}
+	};
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int show_cmd)
 {	
@@ -160,6 +175,65 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	viewport.MinDepth = 0;
 	viewport.MaxDepth = 1;
 
+	ID3DBlob* vertex_blob = {};
+	ID3DBlob* pixel_blob = {};
+	ID3DBlob* error_blob = {};
+
+	D3D_FEATURE_LEVEL feature_level = device->GetFeatureLevel();
+
+	ok = D3DCompileFromFile(L"terrain_vs.hlsl", 0, D3D_COMPILE_STANDARD_FILE_INCLUDE, "TestVertexShader", "vs_5_0", 
+		D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION | D3DCOMPILE_WARNINGS_ARE_ERRORS, 0, &vertex_blob, &error_blob);
+
+	if (error_blob)
+	{
+		OutputDebugStringA((char*)error_blob->GetBufferPointer());
+	}
+	AssertOK(ok);
+
+
+	ID3D11VertexShader* vertex_shader = {};
+	ok = device->CreateVertexShader(vertex_blob->GetBufferPointer(), vertex_blob->GetBufferSize(), 0, &vertex_shader);
+	AssertOK(ok);
+
+	ok = D3DCompileFromFile(L"terrain_ps.hlsl", 0, D3D_COMPILE_STANDARD_FILE_INCLUDE, "TestPixelShader", "ps_5_0", 
+		D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION | D3DCOMPILE_WARNINGS_ARE_ERRORS, 0, &pixel_blob, &error_blob);
+
+	if (error_blob)
+	{
+		OutputDebugStringA((char*)error_blob->GetBufferPointer());
+	}
+	AssertOK(ok);
+
+
+	ID3D11PixelShader* pixel_shader = {};
+	ok = device->CreatePixelShader(pixel_blob->GetBufferPointer(), pixel_blob->GetBufferSize(), 0, &pixel_shader);
+	AssertOK(ok);
+
+	D3D11_BUFFER_DESC vertex_buffer_desc = {};
+	vertex_buffer_desc.Usage = D3D11_USAGE_DEFAULT;
+	vertex_buffer_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+	vertex_buffer_desc.ByteWidth = 3 * sizeof(Vertex_PosColor);
+
+	D3D11_SUBRESOURCE_DATA vertex_subresource = {};
+	vertex_subresource.pSysMem = triangle_vertices;
+
+	ID3D11Buffer* vertex_buffer = {};
+	ok = device->CreateBuffer(&vertex_buffer_desc, &vertex_subresource, &vertex_buffer);
+	AssertOK(ok);
+
+	D3D11_INPUT_ELEMENT_DESC input_layout_desc[] = 
+		{
+			{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+			{"COLOR", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0},
+		};
+
+	ID3D11InputLayout* input_layout = {};
+	ok = device->CreateInputLayout(input_layout_desc, 2, vertex_blob->GetBufferPointer(), vertex_blob->GetBufferSize(), &input_layout);
+	AssertOK(ok);
+
+	UINT vertex_data_stride = sizeof(Vertex_PosColor);
+	UINT vertex_start_offset = 0;
+
 	ShowWindow(window_handle, show_cmd);	
 
 	const FLOAT clear_col[4] = {0.529f, 0.808f, 0.922f, 1.0f};
@@ -178,6 +252,22 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 
 			device_context->ClearRenderTargetView(rt_view, clear_col);
 			device_context->ClearDepthStencilView(ds_view, D3D11_CLEAR_DEPTH, 1.0f, 0);
+
+			device_context->IASetVertexBuffers(0, 1, &vertex_buffer, &vertex_data_stride, &vertex_start_offset);
+			device_context->IASetInputLayout(input_layout);
+			device_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+			device_context->VSSetShader(vertex_shader, 0, 0);
+
+			device_context->RSSetState(rasterizer_state);
+			device_context->RSSetViewports(1, &viewport);
+
+			device_context->PSSetShader(pixel_shader, 0, 0);
+
+			device_context->OMSetRenderTargets(1, &rt_view, ds_view);
+			device_context->OMSetDepthStencilState(ds_state, 1);
+
+			device_context->Draw(3, 0);
 
 			swapchain->Present(1, 0);
 		}
