@@ -276,39 +276,39 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 				running = false;
 				continue;
 			}
+		}
 
-			device_context->ClearRenderTargetView(rt_view, clear_col);
-			device_context->ClearDepthStencilView(ds_view, D3D11_CLEAR_DEPTH, 1.0f, 0);
+		device_context->ClearRenderTargetView(rt_view, clear_col);
+		device_context->ClearDepthStencilView(ds_view, D3D11_CLEAR_DEPTH, 1.0f, 0);
 
-			device_context->IASetVertexBuffers(0, 1, &vertex_buffer, &vertex_data_stride, &vertex_start_offset);
-			device_context->IASetInputLayout(input_layout);
-			device_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		device_context->IASetVertexBuffers(0, 1, &vertex_buffer, &vertex_data_stride, &vertex_start_offset);
+		device_context->IASetInputLayout(input_layout);
+		device_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-			XMMATRIX rot = XMMatrixRotationZ(angle);
-			
-			XMMATRIX translate = XMMatrixTranslation(0.0f, 0.0f, 3.0f);
-			XMMATRIX transform = XMMatrixMultiply(rot, translate);
-			device_context->UpdateSubresource(transform_buffer, 0, 0, &transform, 0, 0);
-			device_context->VSSetShader(vertex_shader, 0, 0);
-			device_context->VSSetConstantBuffers(0, 2, constant_buffers);
+		XMMATRIX rot = XMMatrixRotationZ(angle);
+		
+		XMMATRIX translate = XMMatrixTranslation(0.0f, 0.0f, 3.0f);
+		XMMATRIX transform = XMMatrixMultiply(rot, translate);
+		device_context->UpdateSubresource(transform_buffer, 0, 0, &transform, 0, 0);
+		device_context->VSSetShader(vertex_shader, 0, 0);
+		device_context->VSSetConstantBuffers(0, 2, constant_buffers);
 
-			device_context->RSSetState(rasterizer_state);
-			device_context->RSSetViewports(1, &viewport);
+		device_context->RSSetState(rasterizer_state);
+		device_context->RSSetViewports(1, &viewport);
 
-			device_context->PSSetShader(pixel_shader, 0, 0);
+		device_context->PSSetShader(pixel_shader, 0, 0);
 
-			device_context->OMSetRenderTargets(1, &rt_view, ds_view);
-			device_context->OMSetDepthStencilState(ds_state, 1);
+		device_context->OMSetRenderTargets(1, &rt_view, ds_view);
+		device_context->OMSetDepthStencilState(ds_state, 1);
 
-			device_context->Draw(3, 0);
+		device_context->Draw(3, 0);
 
-			swapchain->Present(1, 0);
+		swapchain->Present(1, 0);
 
-			angle += XM_PI / 60;
-			if (angle > 2 * XM_PI) 
-			{
-				angle = 0.0f;
-			}
+		angle += XM_PI / 60;
+		if (angle > 2 * XM_PI) 
+		{
+			angle = 0.0f;
 		}
 	}
 
