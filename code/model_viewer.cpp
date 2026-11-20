@@ -221,6 +221,31 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	ok = device->CreateBuffer(&vertex_buffer_desc, &vertex_subresource, &vertex_buffer);
 	AssertOK(ok);
 
+	float fov = XMConvertToRadians(45.0f);
+	XMMATRIX proj = XMMatrixPerspectiveFovLH(fov, (float)client_width / (float)client_height, 0.1f, 100.0f);
+	D3D11_BUFFER_DESC projection_buffer_desc = {};
+	projection_buffer_desc.Usage = D3D11_USAGE_DEFAULT;
+	projection_buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	projection_buffer_desc.ByteWidth = sizeof(XMMATRIX);
+
+	D3D11_SUBRESOURCE_DATA projection_subresource = {};
+	projection_subresource.pSysMem = &proj;
+
+	ID3D11Buffer* projection_buffer = {};
+	ok = device->CreateBuffer(&projection_buffer_desc, &projection_subresource, &projection_buffer);
+	AssertOK(ok);
+
+	D3D11_BUFFER_DESC transform_buffer_desc = {};
+	transform_buffer_desc.Usage = D3D11_USAGE_DEFAULT;
+	transform_buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	transform_buffer_desc.ByteWidth = sizeof(XMMATRIX);
+
+	ID3D11Buffer* transform_buffer = {};
+	ok = device->CreateBuffer(&transform_buffer_desc, 0, &transform_buffer);
+	AssertOK(ok);
+
+	ID3D11Buffer* constant_buffers[] = {projection_buffer, transform_buffer};
+
 	D3D11_INPUT_ELEMENT_DESC input_layout_desc[] = 
 		{
 			{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
@@ -239,6 +264,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	const FLOAT clear_col[4] = {0.529f, 0.808f, 0.922f, 1.0f};
 
 	MSG message = {};
+	float angle = 0.0f;
+
 	while (running) 
 	{
 		while (PeekMessageA(&message, window_handle, 0, 0, PM_REMOVE)) {
@@ -257,7 +284,13 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 			device_context->IASetInputLayout(input_layout);
 			device_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
+			XMMATRIX rot = XMMatrixRotationZ(angle);
+			
+			XMMATRIX translate = XMMatrixTranslation(0.0f, 0.0f, 3.0f);
+			XMMATRIX transform = XMMatrixMultiply(rot, translate);
+			device_context->UpdateSubresource(transform_buffer, 0, 0, &transform, 0, 0);
 			device_context->VSSetShader(vertex_shader, 0, 0);
+			device_context->VSSetConstantBuffers(0, 2, constant_buffers);
 
 			device_context->RSSetState(rasterizer_state);
 			device_context->RSSetViewports(1, &viewport);
@@ -270,6 +303,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 			device_context->Draw(3, 0);
 
 			swapchain->Present(1, 0);
+
+			angle += XM_PI / 60;
+			if (angle > 2 * XM_PI) 
+			{
+				angle = 0.0f;
+			}
 		}
 	}
 

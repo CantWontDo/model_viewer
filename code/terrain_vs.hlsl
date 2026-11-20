@@ -1,3 +1,13 @@
+cbuffer Projection : register(b0)
+{
+	row_major matrix proj;
+}
+
+cbuffer Transform : register(b1)
+{
+	row_major matrix world;
+}
+
 struct VertexInput 
 {
 	float3 pos : POSITION;
@@ -13,7 +23,9 @@ struct VertexOutput
 VertexOutput TestVertexShader(VertexInput input) 
 {
 	VertexOutput output;
-	output.pos = float4(input.pos, 1.0f);
+
+	matrix vp = mul(world, proj);
+	output.pos = mul(float4(input.pos, 1.0f), vp);
 	output.col = input.col;
 
 	return output;
