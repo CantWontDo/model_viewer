@@ -3,7 +3,8 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi.h>
-#include <d3dcompiler.h>
+#include "terrain_vs.h"
+#include "terrain_ps.h"
 #include <DirectXMath.h>
 using namespace DirectX; // all the math types are prefixed with this and annoying to type
 #pragma warning(pop)
@@ -175,38 +176,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	viewport.MinDepth = 0;
 	viewport.MaxDepth = 1;
 
-	ID3DBlob* vertex_blob = {};
-	ID3DBlob* pixel_blob = {};
-	ID3DBlob* error_blob = {};
-
-	D3D_FEATURE_LEVEL feature_level = device->GetFeatureLevel();
-
-	ok = D3DCompileFromFile(L"terrain_vs.hlsl", 0, D3D_COMPILE_STANDARD_FILE_INCLUDE, "TestVertexShader", "vs_5_0", 
-		D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION | D3DCOMPILE_WARNINGS_ARE_ERRORS, 0, &vertex_blob, &error_blob);
-
-	if (error_blob)
-	{
-		OutputDebugStringA((char*)error_blob->GetBufferPointer());
-	}
-	AssertOK(ok);
-
-
 	ID3D11VertexShader* vertex_shader = {};
-	ok = device->CreateVertexShader(vertex_blob->GetBufferPointer(), vertex_blob->GetBufferSize(), 0, &vertex_shader);
+	ok = device->CreateVertexShader(terrain_vs_array, sizeof(terrain_vs_array), 0, &vertex_shader);
 	AssertOK(ok);
-
-	ok = D3DCompileFromFile(L"terrain_ps.hlsl", 0, D3D_COMPILE_STANDARD_FILE_INCLUDE, "TestPixelShader", "ps_5_0", 
-		D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION | D3DCOMPILE_WARNINGS_ARE_ERRORS, 0, &pixel_blob, &error_blob);
-
-	if (error_blob)
-	{
-		OutputDebugStringA((char*)error_blob->GetBufferPointer());
-	}
-	AssertOK(ok);
-
 
 	ID3D11PixelShader* pixel_shader = {};
-	ok = device->CreatePixelShader(pixel_blob->GetBufferPointer(), pixel_blob->GetBufferSize(), 0, &pixel_shader);
+	ok = device->CreatePixelShader(terrain_ps_array, sizeof(terrain_ps_array), 0, &pixel_shader);
 	AssertOK(ok);
 
 	D3D11_BUFFER_DESC vertex_buffer_desc = {};
@@ -253,7 +228,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 		};
 
 	ID3D11InputLayout* input_layout = {};
-	ok = device->CreateInputLayout(input_layout_desc, 2, vertex_blob->GetBufferPointer(), vertex_blob->GetBufferSize(), &input_layout);
+	ok = device->CreateInputLayout(input_layout_desc, 2, terrain_vs_array, sizeof(terrain_vs_array), &input_layout);
 	AssertOK(ok);
 
 	UINT vertex_data_stride = sizeof(Vertex_PosColor);
