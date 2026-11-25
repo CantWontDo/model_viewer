@@ -6,13 +6,20 @@
 #include "terrain_vs.h"
 #include "terrain_ps.h"
 #include <DirectXMath.h>
+#include <shellapi.h>
 using namespace DirectX; // all the math types are prefixed with this and annoying to type
+
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <sstream>
+#include <vector>
 #pragma warning(pop)
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
-#pragma comment(lib, "d3dcompiler.lib")
+#pragma comment(lib, "shell32.lib")
 
 bool running = true;
 
@@ -53,6 +60,63 @@ LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LP
 	}	
 }
 
+std::vector<XMFLOAT3> pos_vertices;
+std::vector<XMFLOAT3> normals;
+std::vector<Vertex_PosColor> obj_data;
+
+void parse_face_vertex(std::string vertex)
+{
+	// ignore all texture indices
+	size_t slash_pos = vertex.find("/");
+	size_t double_slash_pos = vertex.find("//");
+
+	int position = 0;
+	int normal = 0;
+	if (double_slash_pos != std::string::npos)
+	{
+		size_t start = 0;
+		size_t end = double_slash_pos;
+		position = std::stoi(vertex.substr(start, end - start));
+
+		start = end + 2;
+		normal = std::stoi(vertex.substr(start));
+	}
+	else 
+	{
+		size_t start = 0;
+		size_t end = slash_pos;
+		position = std::stoi(vertex.substr(start, end - start));
+
+		vertex = vertex.substr(end + 1);
+
+		start = vertex.find("/") + 1;
+		normal = std::stoi(vertex.substr(start));
+	}
+
+	// basic support for negative indexing 
+	// .obj uses 1-based indexing when positive so I need to convert to 0-based indexing.
+
+	if (position < 0)
+	{
+		position = (int)pos_vertices.size() + position;
+	}
+	else 
+	{
+		position--;
+	}
+
+	if (normal < 0)
+	{
+		normal = (int)normals.size() + normal;
+	}
+	else 
+	{
+		normal--;
+	}
+
+	obj_data.push_back({pos_vertices.at((size_t)position), normals.at((size_t)normal)});	
+}
+
 Vertex_PosColor triangle_vertices[] = 
 	{
 		{{-0.5f, -0.5f, 0.0f}, {1.0f, 0.0f, 0.0f}},
@@ -62,6 +126,71 @@ Vertex_PosColor triangle_vertices[] =
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int show_cmd)
 {	
+	int args_num = 0;
+	LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &args_num);
+
+	if (args_num != 2)
+	{
+		printf("Wrong amount of arguments.\n");
+		printf("Usage: model_viewer *.obj\n");
+		return 0;
+	}
+	else 
+	{
+		std::ifstream obj(args[1]);
+
+		if (!obj.is_open())
+		{
+			printf("Couldn't open %ls\n", args[1]);
+			return 0;
+		}	
+
+		std::string line = "";
+		// is the line a position, normal, texture vertex, or a face?
+
+		while (std::getline(obj, line))
+		{
+			
+			std::istringstream line_data(line);
+			std::string type = "";
+			line_data >> type;
+			// I'm ignoring texture coordinates ("vt") since I'll be coloring based on normals anyway.
+			// geometric vertex
+			if (type == "v")
+			{
+				float x = 0;
+				float y = 0;
+				float z = 0;
+
+				line_data >> x >> y >> z;
+				XMFLOAT3 vertex = {x, y, z};
+				pos_vertices.push_back(vertex);
+			}
+			// vertex normals
+			else if (type == "vn")
+			{
+				float x = 0;
+				float y = 0;
+				float z = 0;
+
+				line_data >> x >> y >> z;\
+				XMFLOAT3 normal = {x, y, z};
+				normals.push_back(normal);	
+			}
+			// face
+			else if (type == "f")
+			{
+				std::string vertex = "";
+				line_data >> vertex;
+				parse_face_vertex(vertex);
+				line_data >> vertex;
+				parse_face_vertex(vertex);
+				line_data >> vertex;
+				parse_face_vertex(vertex);
+			}
+		}
+	}
+
 	WNDCLASSEXA window_class = {};
 	window_class.cbSize = sizeof(window_class);
 	window_class.style = CS_HREDRAW | CS_VREDRAW | CS_OWNDC;
@@ -187,14 +316,13 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	D3D11_BUFFER_DESC vertex_buffer_desc = {};
 	vertex_buffer_desc.Usage = D3D11_USAGE_DEFAULT;
 	vertex_buffer_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-	vertex_buffer_desc.ByteWidth = 3 * sizeof(Vertex_PosColor);
+	vertex_buffer_desc.ByteWidth = (UINT)(sizeof(obj_data.at(0)) * obj_data.size());
 
 	D3D11_SUBRESOURCE_DATA vertex_subresource = {};
-	vertex_subresource.pSysMem = triangle_vertices;
+	vertex_subresource.pSysMem = obj_data.data();
 
 	ID3D11Buffer* vertex_buffer = {};
 	ok = device->CreateBuffer(&vertex_buffer_desc, &vertex_subresource, &vertex_buffer);
-	AssertOK(ok);
 
 	float fov = XMConvertToRadians(45.0f);
 	XMMATRIX proj = XMMatrixPerspectiveFovLH(fov, (float)client_width / (float)client_height, 0.1f, 100.0f);
@@ -260,7 +388,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 		device_context->IASetInputLayout(input_layout);
 		device_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-		XMMATRIX rot = XMMatrixRotationZ(angle);
+		XMMATRIX rot = XMMatrixRotationY(angle);
 		
 		XMMATRIX translate = XMMatrixTranslation(0.0f, 0.0f, 3.0f);
 		XMMATRIX transform = XMMatrixMultiply(rot, translate);
@@ -276,8 +404,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 		device_context->OMSetRenderTargets(1, &rt_view, ds_view);
 		device_context->OMSetDepthStencilState(ds_state, 1);
 
-		device_context->Draw(3, 0);
-
+		device_context->Draw((UINT)obj_data.size(), 0);
 		swapchain->Present(1, 0);
 
 		angle += XM_PI / 60;
