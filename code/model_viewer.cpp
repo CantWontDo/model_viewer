@@ -117,12 +117,9 @@ void parse_face_vertex(std::string vertex)
 	obj_data.push_back({pos_vertices.at((size_t)position), normals.at((size_t)normal)});	
 }
 
-Vertex_PosColor triangle_vertices[] = 
-	{
-		{{-0.5f, -0.5f, 0.0f}, {1.0f, 0.0f, 0.0f}},
-		{{0.0f, 0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}},
-		{{0.5f, -0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}}
-	};
+// how much to move model back so it fills up a good amount of screen
+float max_y = FLT_MIN;
+float min_y = FLT_MAX;
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int show_cmd)
 {	
@@ -163,6 +160,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 				float z = 0;
 
 				line_data >> x >> y >> z;
+				if (y > max_y)
+				{
+					max_y = y;
+				}
+				else if (y < min_y)
+				{
+					min_y = y;
+				}
 				XMFLOAT3 vertex = {x, y, z};
 				pos_vertices.push_back(vertex);
 			}
@@ -389,8 +394,16 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 		device_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
 		XMMATRIX rot = XMMatrixRotationY(angle);
-		
-		XMMATRIX translate = XMMatrixTranslation(0.0f, 0.0f, 3.0f);
+		float obj_height = max_y - min_y;
+		float screen_fill_percentage = 0.6f;
+		float z_translation = (obj_height / 2.0f) / (screen_fill_percentage * tanf(fov / 2.0f));
+		float y_translation = 0;
+		if (min_y > 0)
+		{
+			y_translation = -(max_y - min_y) / 2.0f;
+		}
+
+		XMMATRIX translate = XMMatrixTranslation(0.0f, y_translation, z_translation);
 		XMMATRIX transform = XMMatrixMultiply(rot, translate);
 		device_context->UpdateSubresource(transform_buffer, 0, 0, &transform, 0, 0);
 		device_context->VSSetShader(vertex_shader, 0, 0);
