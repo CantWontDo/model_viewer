@@ -125,15 +125,22 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 {	
 	int args_num = 0;
 	LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &args_num);
+	bool wireframe = false;
 
-	if (args_num != 2)
+	if (args_num != 3)
 	{
 		printf("Wrong amount of arguments.\n");
-		printf("Usage: model_viewer *.obj\n");
+		printf("Usage: model_viewer *.obj wireframe(true/false)\n");
 		return 0;
 	}
 	else 
-	{
+	{	
+		// the args are wide strings for some reason.
+		std::wstring arg2 = std::wstring(args[2]);
+		if (arg2 == L"true")
+		{
+			wireframe = true;
+		}
 		std::ifstream obj(args[1]);
 
 		if (!obj.is_open())
@@ -296,6 +303,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	ID3D11RasterizerState* rasterizer_state = {};
 	D3D11_RASTERIZER_DESC rasterizer_desc = {};
 	rasterizer_desc.FillMode = D3D11_FILL_SOLID;
+	if (wireframe)
+	{
+		rasterizer_desc.FillMode = D3D11_FILL_WIREFRAME;
+	}
 	// test this later
 	rasterizer_desc.CullMode = D3D11_CULL_NONE; 
 	rasterizer_desc.FrontCounterClockwise = false;
