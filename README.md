@@ -30,6 +30,9 @@ build.bat
 Takes one argument of a .obj file that will be rendered.
 You must run this in the Visual Studio Developer Command Prompt or run some form of vcvarsall.bat in the terminal before running the program.
 
+You can download Visual Studio in full here: https://visualstudio.microsoft.com/downloads/
+Or you can try this minimal download (disclaimer: I have not tried this.): https://gist.github.com/mmozeiko/7f3162ec2988e81e56d5c4e22cde9977
+
 ```bash
 model-viewer *.obj wireframe(true/false)
 ```
