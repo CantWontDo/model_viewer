@@ -3,6 +3,8 @@
 
 Visualizes a .obj 3D model efficiently and lets you look at it at different angles.
 
+https://youtu.be/l6udZeVUCik
+
 ## The Problem
 
 I am interested in game development, so there are times when I want to preview 3D models that I pull from the internet. However, my laptop has very low specs, and it is a pain to have to pay the performance cost of using a full 3D tool like Blender when all I want to do is see how the model might look in-game.
