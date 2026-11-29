@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #pragma warning(push, 0)
 #include <windows.h>
+#include <windowsx.h>
 #include <d3d11.h>
 #include <dxgi.h>
 #include "terrain_vs.h"
@@ -31,6 +32,15 @@ struct Vertex_PosColor
 	XMFLOAT3 col;
 };
 
+int x_click_start = 0;
+int y_click_start = 0;
+int x_click_end = 0;
+int y_click_end = 0;
+
+float pitch = 0.0f;
+float yaw = XM_PI;
+bool is_dragging = false;
+
 LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LPARAM lparam)
 {
 	switch (message) 
@@ -53,11 +63,60 @@ LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LP
 			}
 			return 0;
 		} 
+		case WM_LBUTTONDOWN:
+		{
+			SetCapture(window_handle);
+			OutputDebugStringA("down\n");
+			x_click_start = GET_X_LPARAM(lparam);
+			y_click_start = GET_Y_LPARAM(lparam);
+			is_dragging = true;
+
+			break;
+		} 
+		case WM_MOUSEMOVE:
+		{
+			if (is_dragging)
+			{			
+				OutputDebugString("dragging\n");
+
+				x_click_end = GET_X_LPARAM(lparam);
+				y_click_end = GET_Y_LPARAM(lparam);
+
+				float x_change = (float)x_click_end - (float)x_click_start;
+				float y_change = (float)y_click_end - (float)y_click_start;
+
+				x_click_start = x_click_end;
+				y_click_start = y_click_end;
+
+				RECT client_rect = {};
+				GetClientRect(window_handle, &client_rect);
+
+				x_change /= (float)client_rect.right;
+				y_change /= (float)client_rect.bottom;
+
+				float drag_sensitivity_multiplier = 1.25f;
+				pitch -= y_change * XM_PI * drag_sensitivity_multiplier;
+				yaw -= x_change * XM_PI * drag_sensitivity_multiplier;
+			}
+			break;
+		} 
+		case WM_LBUTTONUP:
+		{
+			if (is_dragging)
+			{
+				is_dragging = false;
+				OutputDebugStringA("up\n");
+			}
+			ReleaseCapture();
+			break;
+		} 
 		default: 
 		{
 			return DefWindowProc(window_handle, message, wparam, lparam);
 		}
 	}	
+
+	return DefWindowProc(window_handle, message, wparam, lparam);
 }
 
 std::vector<XMFLOAT3> pos_vertices;
@@ -203,6 +262,30 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 		}
 	}
 
+	float fov = XM_PIDIV4;
+
+	XMVECTOR vertex_min = XMVectorReplicate(FLT_MAX);
+	XMVECTOR vertex_max = XMVectorReplicate(-FLT_MAX);
+	// find bounding box for model by getting farthest away points
+	for (const XMFLOAT3& p : pos_vertices)
+	{
+	    XMVECTOR v = XMLoadFloat3(&p);
+	    vertex_min = XMVectorMin(vertex_min, v);
+	    vertex_max = XMVectorMax(vertex_max, v);
+	}
+
+	// find center of bounding_box
+	XMVECTOR center = XMVectorScale(XMVectorAdd(vertex_min, vertex_max), 0.5f);
+
+	// get size of bounding box from center to one bounding point
+	float size = XMVectorGetX(XMVector3Length(XMVectorSubtract(vertex_max, vertex_min))) * 0.5f;
+
+	float screen_fill_percentage = 0.86f;
+	float distance = size / (screen_fill_percentage * tanf(fov / 2.0f));
+
+	// get vector pointing from center of bounding box to origin
+	XMMATRIX to_center = XMMatrixTranslationFromVector(XMVectorNegate(center));
+
 	WNDCLASSEXA window_class = {};
 	window_class.cbSize = sizeof(window_class);
 	window_class.style = CS_HREDRAW | CS_VREDRAW | CS_OWNDC;
@@ -340,7 +423,6 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	ID3D11Buffer* vertex_buffer = {};
 	ok = device->CreateBuffer(&vertex_buffer_desc, &vertex_subresource, &vertex_buffer);
 
-	float fov = XMConvertToRadians(45.0f);
 	XMMATRIX proj = XMMatrixPerspectiveFovLH(fov, (float)client_width / (float)client_height, 0.1f, 100.0f);
 	D3D11_BUFFER_DESC projection_buffer_desc = {};
 	projection_buffer_desc.Usage = D3D11_USAGE_DEFAULT;
@@ -378,12 +460,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	UINT vertex_data_stride = sizeof(Vertex_PosColor);
 	UINT vertex_start_offset = 0;
 
-	ShowWindow(window_handle, show_cmd);	
+	ShowWindow(window_handle, show_cmd);		
+	SetCapture(window_handle);
 
 	const FLOAT clear_col[4] = {0.529f, 0.808f, 0.922f, 1.0f};
 
 	MSG message = {};
-	float angle = 0.0f;
 
 	while (running) 
 	{
@@ -404,18 +486,19 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 		device_context->IASetInputLayout(input_layout);
 		device_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-		XMMATRIX rot = XMMatrixRotationY(angle);
-		float obj_height = max_y - min_y;
-		float screen_fill_percentage = 0.6f;
-		float z_translation = (obj_height / 2.0f) / (screen_fill_percentage * tanf(fov / 2.0f));
-		float y_translation = 0;
-		if (min_y > 0)
+		// clamp pitch to prevent gimbal lock
+		float max_pitch = XM_PIDIV2 - 0.01f;
+		if (pitch > max_pitch)
 		{
-			y_translation = -(max_y - min_y) / 2.0f;
+			pitch = max_pitch;
+		}
+		else if (pitch < -max_pitch)
+		{
+			pitch = -max_pitch;
 		}
 
-		XMMATRIX translate = XMMatrixTranslation(0.0f, y_translation, z_translation);
-		XMMATRIX transform = XMMatrixMultiply(rot, translate);
+		XMMATRIX rot = XMMatrixRotationY(yaw) * XMMatrixRotationX(pitch);
+		XMMATRIX transform = to_center * rot * XMMatrixTranslation(0.0f, 0.0f, distance);
 		device_context->UpdateSubresource(transform_buffer, 0, 0, &transform, 0, 0);
 		device_context->VSSetShader(vertex_shader, 0, 0);
 		device_context->VSSetConstantBuffers(0, 2, constant_buffers);
@@ -430,12 +513,6 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 
 		device_context->Draw((UINT)obj_data.size(), 0);
 		swapchain->Present(1, 0);
-
-		angle += XM_PI / 60;
-		if (angle > 2 * XM_PI) 
-		{
-			angle = 0.0f;
-		}
 	}
 
 	return 0;
