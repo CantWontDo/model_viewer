@@ -24,7 +24,8 @@ using namespace DirectX; // all the math types are prefixed with this and annoyi
 
 bool running = true;
 
-#define AssertOK(hr) do { if (FAILED(hr)) { __debugbreak(); } } while (0)
+// disable asserts for release
+#define AssertOK(hr) //do { if (FAILED(hr)) { __debugbreak(); } } while (0)
 
 struct Vertex_PosColor
 {
@@ -32,12 +33,15 @@ struct Vertex_PosColor
 	XMFLOAT3 col;
 };
 
+// tracks mouse dragging so I can convert to rotation
 int x_click_start = 0;
 int y_click_start = 0;
 int x_click_end = 0;
 int y_click_end = 0;
 
 float pitch = 0.0f;
+// It's tricky to choose an initial rotation because the orientation of the .obj model
+// isn't really standardized but this seems reasonable.
 float yaw = XM_PI;
 bool is_dragging = false;
 
@@ -57,6 +61,7 @@ LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LP
 		}
 		case WM_KEYDOWN:
 		{
+			// Exit program when clicking escape
 			if (wparam == VK_ESCAPE)
 			{
 				running = false;
@@ -66,7 +71,6 @@ LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LP
 		case WM_LBUTTONDOWN:
 		{
 			SetCapture(window_handle);
-			OutputDebugStringA("down\n");
 			x_click_start = GET_X_LPARAM(lparam);
 			y_click_start = GET_Y_LPARAM(lparam);
 			is_dragging = true;
@@ -77,20 +81,20 @@ LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LP
 		{
 			if (is_dragging)
 			{			
-				OutputDebugString("dragging\n");
-
 				x_click_end = GET_X_LPARAM(lparam);
 				y_click_end = GET_Y_LPARAM(lparam);
 
 				float x_change = (float)x_click_end - (float)x_click_start;
 				float y_change = (float)y_click_end - (float)y_click_start;
 
+				// This needs to be done otherwise there is way too much rotation.
 				x_click_start = x_click_end;
 				y_click_start = y_click_end;
 
 				RECT client_rect = {};
 				GetClientRect(window_handle, &client_rect);
 
+				// Converts from [0, width/height] to [0, 1.0]
 				x_change /= (float)client_rect.right;
 				y_change /= (float)client_rect.bottom;
 
@@ -105,7 +109,6 @@ LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LP
 			if (is_dragging)
 			{
 				is_dragging = false;
-				OutputDebugStringA("up\n");
 			}
 			ReleaseCapture();
 			break;
@@ -119,10 +122,14 @@ LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LP
 	return DefWindowProc(window_handle, message, wparam, lparam);
 }
 
+// Vertex data to be indexed into for faces
 std::vector<XMFLOAT3> pos_vertices;
 std::vector<XMFLOAT3> normals;
+
+// Stores actual vertex data that will be loaded into our vertex buffer
 std::vector<Vertex_PosColor> obj_data;
 
+// This is quite slow so the start up time is really high, especially for .obj files with higher sizes.
 void parse_face_vertex(std::string vertex)
 {
 	// ignore all texture indices
@@ -131,15 +138,18 @@ void parse_face_vertex(std::string vertex)
 
 	int position = 0;
 	int normal = 0;
+	// It is in the v//vn format, so there isn't any need to skip the texture coordinate.
 	if (double_slash_pos != std::string::npos)
 	{
 		size_t start = 0;
 		size_t end = double_slash_pos;
 		position = std::stoi(vertex.substr(start, end - start));
 
+		// skip the double slash
 		start = end + 2;
 		normal = std::stoi(vertex.substr(start));
 	}
+	// texture coordinate is in between vertex and normal, so I need to skip it
 	else 
 	{
 		size_t start = 0;
@@ -153,7 +163,7 @@ void parse_face_vertex(std::string vertex)
 	}
 
 	// basic support for negative indexing 
-	// .obj uses 1-based indexing when positive so I need to convert to 0-based indexing.
+	// .obj uses 1-based indexing only when positive so I need to convert to 0-based indexing.
 
 	if (position < 0)
 	{
@@ -176,12 +186,10 @@ void parse_face_vertex(std::string vertex)
 	obj_data.push_back({pos_vertices.at((size_t)position), normals.at((size_t)normal)});	
 }
 
-// how much to move model back so it fills up a good amount of screen
-float max_y = FLT_MIN;
-float min_y = FLT_MAX;
-
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int show_cmd)
 {	
+	// This allows printf to print to console even if this is a Windows app.
+	// Probably a better way to do this.
 	if (AttachConsole(ATTACH_PARENT_PROCESS))
 	{
 		FILE* f;
@@ -189,10 +197,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 		freopen_s(&f, "CONOUT$", "w", stderr);
 	}
 	
+	// Convert LPWSTR representation into a array of strings for easy processing.
 	int args_num = 0;
 	LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &args_num);
 	bool wireframe = false;
 
+	// needs exactly two arguments (the first one is always executable path.)
 	if (args_num != 3)
 	{
 		printf("Wrong amount of arguments.\n");
@@ -201,7 +211,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	}
 	else 
 	{	
-		// the args are wide strings for some reason.
+		// the args are wide strings for some reason, so i need to convert.
 		std::wstring arg2 = std::wstring(args[2]);
 		if (arg2 == L"true")
 		{
@@ -216,12 +226,13 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 		}	
 
 		std::string line = "";
-		// is the line a position, normal, texture vertex, or a face?
-
+		// Very slow
 		while (std::getline(obj, line))
 		{
 			
 			std::istringstream line_data(line);
+			// checks if the line is a position vertex or normal.
+			// Skip anything else like materials, texture coordinates, nurbs, etc.
 			std::string type = "";
 			line_data >> type;
 			// I'm ignoring texture coordinates ("vt") since I'll be coloring based on normals anyway.
@@ -233,14 +244,6 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 				float z = 0;
 
 				line_data >> x >> y >> z;
-				if (y > max_y)
-				{
-					max_y = y;
-				}
-				else if (y < min_y)
-				{
-					min_y = y;
-				}
 				XMFLOAT3 vertex = {x, y, z};
 				pos_vertices.push_back(vertex);
 			}
@@ -284,7 +287,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	// find center of bounding_box
 	XMVECTOR center = XMVectorScale(XMVectorAdd(vertex_min, vertex_max), 0.5f);
 
-	// get size of bounding box from center to one bounding point
+	// get size of bounding box from center to one bounding point ("radius")
 	float size = XMVectorGetX(XMVector3Length(XMVectorSubtract(vertex_max, vertex_min))) * 0.5f;
 
 	float screen_fill_percentage = 0.86f;
@@ -293,6 +296,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	// get vector pointing from center of bounding box to origin
 	XMMATRIX to_center = XMMatrixTranslationFromVector(XMVectorNegate(center));
 
+	// Set up window properties
 	WNDCLASSEXA window_class = {};
 	window_class.cbSize = sizeof(window_class);
 	window_class.style = CS_HREDRAW | CS_VREDRAW | CS_OWNDC;
@@ -320,6 +324,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	int client_width = client_rect.right;
 	int client_height = client_rect.bottom;
 
+
+	// The swapchain is what handles swapping the old frame with the one we just rendered.
 	DXGI_SWAP_CHAIN_DESC swapchain_desc = {};
 
 	swapchain_desc.BufferDesc.RefreshRate = {60, 1};
@@ -338,6 +344,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 
 	swapchain_desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
 
+	// These are pretty old so I'm just assuming these will be supported.
+	// This probably won't run on a really old laptop.
 	D3D_FEATURE_LEVEL feature_levels[] =
     {
         D3D_FEATURE_LEVEL_11_1,
@@ -349,10 +357,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
     IDXGISwapChain* swapchain = {};
     ID3D11Device* device = {};
     ID3D11DeviceContext* device_context = {};
-	ok = D3D11CreateDeviceAndSwapChain(0, D3D_DRIVER_TYPE_HARDWARE, 0, D3D11_CREATE_DEVICE_DEBUG, feature_levels, 2, D3D11_SDK_VERSION,
+	ok = D3D11CreateDeviceAndSwapChain(0, D3D_DRIVER_TYPE_HARDWARE, 0, 0, feature_levels, 2, D3D11_SDK_VERSION,
 		&swapchain_desc, &swapchain, &device, 0, &device_context);
 	AssertOK(ok);
 
+	// holds the actual pixels that we render
 	ID3D11Texture2D* backbuffer = {};
 	ok = swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&backbuffer);
 	AssertOK(ok);
@@ -361,6 +370,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	ok = device->CreateRenderTargetView(backbuffer, 0, &rt_view);
 	AssertOK(ok);
 
+	// holds the depth values (how far each pixel is in 3d space)
+	// allows triangles that are behind get covered up
 	D3D11_TEXTURE2D_DESC ds_buffer_desc = {};
 	ds_buffer_desc.Width = (UINT)client_width;
 	ds_buffer_desc.Height = (UINT)client_height;
@@ -381,6 +392,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	ok = device->CreateDepthStencilView(ds_buffer, 0, &ds_view);
 	AssertOK(ok);
 
+	// I don't care about stencils so I just disable it.
 	ID3D11DepthStencilState* ds_state = {};
 	D3D11_DEPTH_STENCIL_DESC ds_state_desc = {};
 	ds_state_desc.DepthEnable = true;
@@ -393,12 +405,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	ID3D11RasterizerState* rasterizer_state = {};
 	D3D11_RASTERIZER_DESC rasterizer_desc = {};
 	rasterizer_desc.FillMode = D3D11_FILL_SOLID;
+	// Gets rid of all the solid fills so we can see the triangles easier.
 	if (wireframe)
 	{
 		rasterizer_desc.FillMode = D3D11_FILL_WIREFRAME;
 	}
-	// test this later
-	rasterizer_desc.CullMode = D3D11_CULL_NONE; 
+	rasterizer_desc.CullMode = D3D11_CULL_BACK; 
 	rasterizer_desc.FrontCounterClockwise = false;
 	rasterizer_desc.DepthClipEnable = true;
 	rasterizer_desc.ScissorEnable = false;
@@ -411,6 +423,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	viewport.MinDepth = 0;
 	viewport.MaxDepth = 1;
 
+	// I used precompiled shaders for easy portability. They are just giant byte arrays inside header files generated
+	// by d3d11's fxc compiler.
 	ID3D11VertexShader* vertex_shader = {};
 	ok = device->CreateVertexShader(vs_array, sizeof(vs_array), 0, &vertex_shader);
 	AssertOK(ok);
@@ -419,6 +433,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	ok = device->CreatePixelShader(ps_array, sizeof(ps_array), 0, &pixel_shader);
 	AssertOK(ok);
 
+	// holds all of the .obj data
 	D3D11_BUFFER_DESC vertex_buffer_desc = {};
 	vertex_buffer_desc.Usage = D3D11_USAGE_DEFAULT;
 	vertex_buffer_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
@@ -430,6 +445,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	ID3D11Buffer* vertex_buffer = {};
 	ok = device->CreateBuffer(&vertex_buffer_desc, &vertex_subresource, &vertex_buffer);
 
+	// The projection matrix makes it so there is perspective in the model and corrects its proportions to match
+	// the aspect ratio of the screen.
 	XMMATRIX proj = XMMatrixPerspectiveFovLH(fov, (float)client_width / (float)client_height, 0.1f, 100.0f);
 	D3D11_BUFFER_DESC projection_buffer_desc = {};
 	projection_buffer_desc.Usage = D3D11_USAGE_DEFAULT;
@@ -454,6 +471,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 
 	ID3D11Buffer* constant_buffers[] = {projection_buffer, transform_buffer};
 
+	// This needs to match the layout of the attributes in my vertex shader.
 	D3D11_INPUT_ELEMENT_DESC input_layout_desc[] = 
 		{
 			{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
@@ -476,6 +494,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 
 	while (running) 
 	{
+		// sends all messages to my window procedure
+		// most just use the default implementation but there are a few I need to alter.
 		while (PeekMessageA(&message, window_handle, 0, 0, PM_REMOVE)) {
 			TranslateMessage(&message);
 			DispatchMessage(&message);
@@ -486,14 +506,16 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 			}
 		}
 
+		// Clear the screen
 		device_context->ClearRenderTargetView(rt_view, clear_col);
 		device_context->ClearDepthStencilView(ds_view, D3D11_CLEAR_DEPTH, 1.0f, 0);
 
+		// Load in the vertex buffer and tell d3d11 how to interpret it.
 		device_context->IASetVertexBuffers(0, 1, &vertex_buffer, &vertex_data_stride, &vertex_start_offset);
 		device_context->IASetInputLayout(input_layout);
 		device_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-		// clamp pitch to prevent gimbal lock
+		// clamp pitch to prevent gimbal lock (which looks weird)
 		float max_pitch = XM_PIDIV2 - 0.01f;
 		if (pitch > max_pitch)
 		{
@@ -504,7 +526,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 			pitch = -max_pitch;
 		}
 
+
 		XMMATRIX rot = XMMatrixRotationY(yaw) * XMMatrixRotationX(pitch);
+		// does some fancy math to try to keep the obj in full view no matter how big or small it is.
 		XMMATRIX transform = to_center * rot * XMMatrixTranslation(0.0f, 0.0f, distance);
 		device_context->UpdateSubresource(transform_buffer, 0, 0, &transform, 0, 0);
 		device_context->VSSetShader(vertex_shader, 0, 0);
@@ -518,6 +542,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 		device_context->OMSetRenderTargets(1, &rt_view, ds_view);
 		device_context->OMSetDepthStencilState(ds_state, 1);
 
+		// draws the whole model in one draw call
 		device_context->Draw((UINT)obj_data.size(), 0);
 		swapchain->Present(1, 0);
 	}
