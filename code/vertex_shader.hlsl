@@ -26,7 +26,7 @@ VertexOutput TestVertexShader(VertexInput input)
 
 	matrix vp = mul(world, proj);
 	output.pos = mul(float4(input.pos, 1.0f), vp);
-	output.col = input.col;
+	output.col = output.col * 0.5f + 0.5f;
 
 	return output;
 }

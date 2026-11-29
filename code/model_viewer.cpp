@@ -4,8 +4,8 @@
 #include <windowsx.h>
 #include <d3d11.h>
 #include <dxgi.h>
-#include "terrain_vs.h"
-#include "terrain_ps.h"
+#include "vertex_shader.h"
+#include "pixel_shader.h"
 #include <DirectXMath.h>
 #include <shellapi.h>
 using namespace DirectX; // all the math types are prefixed with this and annoying to type
@@ -182,6 +182,13 @@ float min_y = FLT_MAX;
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int show_cmd)
 {	
+	if (AttachConsole(ATTACH_PARENT_PROCESS))
+	{
+		FILE* f;
+		freopen_s(&f, "CONOUT$", "w", stdout);
+		freopen_s(&f, "CONOUT$", "w", stderr);
+	}
+	
 	int args_num = 0;
 	LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &args_num);
 	bool wireframe = false;
@@ -405,11 +412,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	viewport.MaxDepth = 1;
 
 	ID3D11VertexShader* vertex_shader = {};
-	ok = device->CreateVertexShader(terrain_vs_array, sizeof(terrain_vs_array), 0, &vertex_shader);
+	ok = device->CreateVertexShader(vs_array, sizeof(vs_array), 0, &vertex_shader);
 	AssertOK(ok);
 
 	ID3D11PixelShader* pixel_shader = {};
-	ok = device->CreatePixelShader(terrain_ps_array, sizeof(terrain_ps_array), 0, &pixel_shader);
+	ok = device->CreatePixelShader(ps_array, sizeof(ps_array), 0, &pixel_shader);
 	AssertOK(ok);
 
 	D3D11_BUFFER_DESC vertex_buffer_desc = {};
@@ -454,7 +461,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 		};
 
 	ID3D11InputLayout* input_layout = {};
-	ok = device->CreateInputLayout(input_layout_desc, 2, terrain_vs_array, sizeof(terrain_vs_array), &input_layout);
+	ok = device->CreateInputLayout(input_layout_desc, 2, vs_array, sizeof(vs_array), &input_layout);
 	AssertOK(ok);
 
 	UINT vertex_data_stride = sizeof(Vertex_PosColor);
