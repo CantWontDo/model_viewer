@@ -15,29 +15,30 @@ I read in the model data from a .obj file specified through the command line and
 ## Tech Stack
 
 - **Language:** C/C++
-- **Libraries:** DirectX, HandmadeMath
+- **Libraries:** DirectX, DirectXMath
 
 ## Setup
 
 ```bash
-git clone https://github.com/CantWontDo/model-viewer
-cd src
-./build.sh   
+git clone https://github.com/CantWontDo/model_viewer
+cd .\model_viewer
+build.bat
 ```
 
 ## Usage
 
 Takes one argument of a .obj file that will be rendered.
+You must run this in the Visual Studio Developer Command Prompt or run some form of vcvarsall.bat in the terminal before running the program.
 
 ```bash
-model-viewer *.obj
+model-viewer *.obj wireframe(true/false)
 ```
 
 ## Roadmap
 
 - [ ] Skeletal animation
 - [ ] Custom textures
-- [ ] Multiple views (ex: Wireframe)
+- [x] Multiple views (ex: Wireframe)
 - [ ] Cross platform (not just Windows)
 
 ## Author
