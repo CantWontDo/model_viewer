@@ -2,6 +2,7 @@
 # Project Name
 
 Visualizes a .obj 3D model efficiently and lets you look at it at different angles.
+<img width="687" height="562" alt="Screenshot 2026-11-28 143817" src="https://github.com/user-attachments/assets/748c1c11-f0a6-40fc-8cb5-946f3092e188" />
 
 https://youtu.be/l6udZeVUCik
 
