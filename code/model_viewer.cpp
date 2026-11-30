@@ -45,18 +45,19 @@ float pitch = 0.0f;
 float yaw = XM_PI;
 bool is_dragging = false;
 
+// win32 requires this callback function for all window messages
 LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LPARAM lparam)
 {
 	switch (message) 
 	{
 		case WM_DESTROY:
 		{
-			running = false;;
+			running = false;
 			return 0;
 		}
 		case WM_CLOSE:
 		{	
-			running = false;;
+			running = false;
 			return 0;
 		}
 		case WM_KEYDOWN:
@@ -75,6 +76,7 @@ LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LP
 			y_click_start = GET_Y_LPARAM(lparam);
 			is_dragging = true;
 
+			// whenever I break, I want to retain default behavior in addition to my changes.
 			break;
 		} 
 		case WM_MOUSEMOVE:
@@ -94,7 +96,7 @@ LRESULT CALLBACK window_proc(HWND window_handle, UINT message, WPARAM wparam, LP
 				RECT client_rect = {};
 				GetClientRect(window_handle, &client_rect);
 
-				// Converts from [0, width/height] to [0, 1.0]
+				// Converts from [-width/height, width/height] to [-1.0, 1.0]
 				x_change /= (float)client_rect.right;
 				y_change /= (float)client_rect.bottom;
 
@@ -156,8 +158,10 @@ void parse_face_vertex(std::string vertex)
 		size_t end = slash_pos;
 		position = std::stoi(vertex.substr(start, end - start));
 
+		// skip first single slash
 		vertex = vertex.substr(end + 1);
 
+		// skip second single slash
 		start = vertex.find("/") + 1;
 		normal = std::stoi(vertex.substr(start));
 	}
@@ -188,8 +192,8 @@ void parse_face_vertex(std::string vertex)
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int show_cmd)
 {	
-	// This allows printf to print to console even if this is a Windows app.
-	// Probably a better way to do this.
+	// This allows printf to print to console even if this is a windows subsystem app instead of a console subsystem app.
+	// Probably a better way to do this? 
 	if (AttachConsole(ATTACH_PARENT_PROCESS))
 	{
 		FILE* f;
@@ -290,6 +294,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	// get size of bounding box from center to one bounding point ("radius")
 	float size = XMVectorGetX(XMVector3Length(XMVectorSubtract(vertex_max, vertex_min))) * 0.5f;
 
+	// how much to translate the model so it's fully visible on screen
 	float screen_fill_percentage = 0.86f;
 	float distance = size / (screen_fill_percentage * tanf(fov / 2.0f));
 
@@ -329,19 +334,27 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	DXGI_SWAP_CHAIN_DESC swapchain_desc = {};
 
 	swapchain_desc.BufferDesc.RefreshRate = {60, 1};
+	// I use this format because I want alpha (even if I'm not currently using it, it'll be necessary for custom textures in the future.)
 	swapchain_desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
 	swapchain_desc.BufferDesc.ScanlineOrdering = DXGI_MODE_SCANLINE_ORDER_PROGRESSIVE;
 	swapchain_desc.BufferDesc.Scaling = DXGI_MODE_SCALING_CENTERED;
 
+	// https://learn.microsoft.com/en-us/windows/win32/api/dxgicommon/ns-dxgicommon-dxgi_sample_desc
+	// I don't want built-in antialiasing since I want to try implementing my own later.
 	swapchain_desc.SampleDesc.Count = 1;
 	swapchain_desc.SampleDesc.Quality = 0;
 
+	// This sets up a double buffer so you don't present a frame that isn't done rendering yet.
+	// I don't think it's needed for something this simple but I've heard that it's good practice.
 	swapchain_desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
 	swapchain_desc.BufferCount = 2;
 
 	swapchain_desc.OutputWindow = window_handle;
-	swapchain_desc.Windowed = true;
+	// Full-screen causes weird scaling issues.
+	swapchain_desc.Windowed = true;	
 
+	// This is the recommended one, but apparently it disables automatic MSAA? 
+	// I might have misinterpreted the docs.
 	swapchain_desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
 
 	// These are pretty old so I'm just assuming these will be supported.
@@ -356,6 +369,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 
     IDXGISwapChain* swapchain = {};
     ID3D11Device* device = {};
+    // There are methods to create them separately but this seems simpler.
     ID3D11DeviceContext* device_context = {};
 	ok = D3D11CreateDeviceAndSwapChain(0, D3D_DRIVER_TYPE_HARDWARE, 0, 0, feature_levels, 2, D3D11_SDK_VERSION,
 		&swapchain_desc, &swapchain, &device, 0, &device_context);
@@ -366,6 +380,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	ok = swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&backbuffer);
 	AssertOK(ok);
 
+	// D3D11 forces you to interact with backbuffer through this view instead of directly.
+	// I don't have enough experience to understand why but it's probably for good reasons.
 	ID3D11RenderTargetView* rt_view = {};
 	ok = device->CreateRenderTargetView(backbuffer, 0, &rt_view);
 	AssertOK(ok);
@@ -376,6 +392,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	ds_buffer_desc.Width = (UINT)client_width;
 	ds_buffer_desc.Height = (UINT)client_height;
 	ds_buffer_desc.Format = DXGI_FORMAT_D32_FLOAT;
+	// Every buffer needs to have the same sampling description.
 	ds_buffer_desc.SampleDesc.Count = 1;
 	ds_buffer_desc.SampleDesc.Quality = 0;
 	ds_buffer_desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
@@ -456,6 +473,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	D3D11_SUBRESOURCE_DATA projection_subresource = {};
 	projection_subresource.pSysMem = &proj;
 
+	// I have the projection matrix in a separate constant buffer than the transform matrix
+	// that can be recalculated each frame because it seems like a waste to reupload the same
+	// data to the gpu over and over when the projection matrix is only calculated once.
+	// I don't have any concrete proof that this would affect performance, it's just based on intuition.
 	ID3D11Buffer* projection_buffer = {};
 	ok = device->CreateBuffer(&projection_buffer_desc, &projection_subresource, &projection_buffer);
 	AssertOK(ok);
@@ -488,6 +509,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 	ShowWindow(window_handle, show_cmd);		
 	SetCapture(window_handle);
 
+	// I need to have a pointer to this for some reason instead of just initializing in place as a function argument for some reason.
 	const FLOAT clear_col[4] = {0.529f, 0.808f, 0.922f, 1.0f};
 
 	MSG message = {};
@@ -500,6 +522,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev_instance, LPSTR cmd, int s
 			TranslateMessage(&message);
 			DispatchMessage(&message);
 
+			// I implemented something wrong so this never actually gets hit but this is how it should be handled.
 			if (message.message == WM_QUIT) {
 				running = false;
 				continue;
