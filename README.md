@@ -22,7 +22,10 @@ I read in the model data from a .obj file specified through the command line and
 - **Libraries:** DirectX, DirectXMath
 
 ## Setup
+You must run the build script in the Visual Studio Developer Command Prompt or run some form of vcvarsall.bat in the terminal before running the build script..
 
+You can download Visual Studio in full here: https://visualstudio.microsoft.com/downloads/
+Or you can try this minimal download (disclaimer: I have not tried this.): https://gist.github.com/mmozeiko/7f3162ec2988e81e56d5c4e22cde9977
 ```bash
 git clone https://github.com/CantWontDo/model_viewer
 cd .\model_viewer
@@ -32,10 +35,6 @@ build.bat
 ## Usage
 
 Takes one argument of a .obj file that will be rendered.
-You must run this in the Visual Studio Developer Command Prompt or run some form of vcvarsall.bat in the terminal before running the program.
-
-You can download Visual Studio in full here: https://visualstudio.microsoft.com/downloads/
-Or you can try this minimal download (disclaimer: I have not tried this.): https://gist.github.com/mmozeiko/7f3162ec2988e81e56d5c4e22cde9977
 
 ```bash
 model_viewer *.obj wireframe(true/false)
